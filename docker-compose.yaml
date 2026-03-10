@@ -1,0 +1,69 @@
+services:
+  s3-streaming:
+    container_name: s3-streaming
+    build:
+      context: .
+      target: dev
+    command: ["air", "-c", ".air.toml"]
+    depends_on:
+      localstack:
+        condition: service_healthy
+      localstack-init:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    ports:
+      - "${SERVER_PORT:-3000}:${SERVER_PORT:-3000}"
+    environment:
+      ENV: ${ENV:-local}
+      SERVER_PORT: ${SERVER_PORT:-3000}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY:-}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY:-}
+      AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT:-http://localstack:4566}
+      S3_BUCKET: ${S3_BUCKET:-s3-streaming-bucket}
+    volumes:
+      - ./:/app
+      - ./.docker/go-mod-cache:/go/pkg/mod
+      - ./.docker/go-build-cache:/root/.cache/go-build
+    restart: unless-stopped
+
+  localstack:
+    container_name: s3-streaming-localstack
+    image: localstack/localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: s3
+      DEBUG: ${LOCALSTACK_DEBUG:-0}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-ap-south-1}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  localstack-init:
+    container_name: s3-streaming-localstack-init
+    image: amazon/aws-cli:2.22.35
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY:-test}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_KEY:-test}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-ap-south-1}
+      AWS_ENDPOINT_URL: http://localstack:4566
+      BUCKET_NAME: ${S3_BUCKET:-s3-streaming-bucket}
+    volumes:
+      - ./localstack/init-localstack.sh:/init/init-localstack.sh:ro
+    entrypoint: ["/bin/sh", "/init/init-localstack.sh"]
+    restart: "no"
+
+  
+
+
+
+
